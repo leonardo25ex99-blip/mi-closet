@@ -76,7 +76,11 @@ nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 <style>
 .studio{display:grid;gap:18px}
 @media(min-width:760px){.studio{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start}.board-col{position:sticky;top:12px}}
-.board{display:grid;grid-template-columns:1fr 1.35fr;grid-template-rows:1fr 1.15fr .7fr;grid-template-areas:"abrigo arriba" "abrigo abajo" "accesorio calzado";gap:10px;aspect-ratio:4/5;background:var(--card);border-radius:22px;padding:12px;box-shadow:0 1px 0 var(--line)}
+.board{position:relative;aspect-ratio:9/10;background:#fbf1f3;border-radius:22px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
+.board img{width:100%;height:100%;display:block}
+.board p{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:#7a5d7e}
+.puestos{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.puestos button{min-height:36px;padding:0 12px;font-size:13px}
 .slot{border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--mute);font-size:13px;border:2px dashed var(--line);cursor:pointer;padding:0;min-height:0;box-shadow:none}
 .slot.on{border:0;background:transparent}
 .slot img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(58,19,64,.18))}
@@ -96,6 +100,7 @@ nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
   <div class="studio">
     <div class="board-col">
       <div class="board" id="board"></div>
+      <div class="puestos" id="puestos"></div>
       <div class="acts">
         <button class="pri" id="b-save">Guardar conjunto</button>
         <button id="b-rand">🎲 Aleatorio</button>
@@ -218,7 +223,9 @@ async function load(){
     S.conjuntos=(await DB.all('conjuntos')).sort((a,b)=>(b.creado||0)-(a.creado||0));
   }catch(e){toast('Error al cargar: '+(e&&e.message||e))}
   S.loaded=true;render();
-  for(const o of S.conjuntos)if(!o.imagen){try{o.imagen=await compose(o);await DB.put('conjuntos',o)}catch(e){}}
+  let lay=0;try{lay=await DB.kget('acomodo')||0}catch(e){}
+  for(const o of S.conjuntos)if(!o.imagen||lay<2){try{o.imagen=await compose(o);await DB.put('conjuntos',o)}catch(e){}}
+  try{await DB.kset('acomodo',2)}catch(e){}
   render();
 }
 
@@ -284,27 +291,46 @@ function renderACat(){$('a-cat').innerHTML=cats().map(c=>`<button data-k="${c.k}
 
 /* ---------- imagen única del conjunto ---------- */
 function corta(g,t,max){if(g.measureText(t).width<=max)return t;while(t.length>1&&g.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…'}
-async function compose(o){
+async function compose(o,conPie=true){
   try{await document.fonts.ready}catch(e){}
-  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  const W=1080,foot=conPie?150:0,H=1200+foot,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
   g.fillStyle='#fbf1f3';g.fillRect(0,0,W,H);
-  const pad=60,gap=30,foot=150;
-  const cw=W-2*pad-gap,c1=cw/2.35,c2=cw-c1;
-  const rh=H-foot-pad-2*gap-30,r1=rh/2.85,r2=rh*1.15/2.85,r3=rh-r1-r2;
-  const x1=pad,x2=pad+c1+gap,y1=pad,y2=y1+r1+gap,y3=y2+r2+gap;
-  const A={abrigo:[x1,y1,c1,r1+gap+r2],arriba:[x2,y1,c2,r1],abajo:[x2,y2,c2,r2],vestido:[x2,y1,c2,r1+gap+r2],accesorio:[x1,y3,c1,r3],calzado:[x2,y3,c2,r3]};
-  const sel=o.sel||{};
-  for(const k of ['abrigo','abajo','arriba','vestido','calzado','accesorio']){
-    if(sel.vestido&&(k==='arriba'||k==='abajo'))continue;
-    const p=byId(sel[k]);if(!p)continue;
-    try{const im=await loadImg(p.img);const [x,y,w,h]=A[k];const s=Math.min(w/im.width,h/im.height);const dw=im.width*s,dh=im.height*s;
-      g.save();g.shadowColor='rgba(58,19,64,.22)';g.shadowBlur=28;g.shadowOffsetY=12;g.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh);g.restore()}catch(e){}
+  const sel=o.sel||{},im={};
+  for(const k of ZONAS){const p=byId(sel[k]);if(p)try{im[k]=await loadImg(p.img)}catch(e){}}
+  if(sel.vestido&&im.vestido){delete im.arriba;delete im.abajo}
+  const ar=k=>im[k].height/im[k].width;
+  // pila de arriba hacia abajo, como si alguien trajera puesta la ropa
+  const sup=im.vestido?'vestido':im.arriba?'arriba':im.abrigo?'abrigo':null;
+  const st=[];
+  if(sup)st.push({k:sup,wf:sup==='vestido'?.95:sup==='abrigo'?1.1:1,ov:0});
+  if(im.abajo)st.push({k:'abajo',wf:sup?.78:.9,ov:.14});
+  if(im.calzado)st.push({k:'calzado',wf:.62,ov:.02});
+  const coat=im.abrigo&&sup!=='abrigo';
+  let y=0,half=.3;
+  st.forEach((it,i)=>{it.h=it.wf*ar(it.k);if(i){const pv=st[i-1];it.y=pv.y+pv.h*(1-it.ov)}else it.y=0;half=Math.max(half,it.wf/2)});
+  let total=st.length?st[st.length-1].y+st[st.length-1].h:0;
+  let cw=1.18,ch=0;
+  if(coat){ch=cw*ar('abrigo');half=Math.max(half,cw/2+.12);total=Math.max(total,ch-.04)}
+  if(im.accesorio)half=Math.max(half,.78);
+  if(!st.length&&!coat){total=im.accesorio?.6*ar('accesorio'):0}
+  const pad=70,aw=W-2*pad,ah=H-foot-2*pad;
+  const U=total?Math.min(ah/total,aw/(2*half),560):0;
+  const cx=W/2,y0=pad+(ah-total*U)/2;
+  const dib=(k,x,yy,w)=>{const i=im[k],h=w*i.height/i.width;g.save();g.shadowColor='rgba(58,19,64,.22)';g.shadowBlur=26;g.shadowOffsetY=12;g.drawImage(i,x,yy,w,h);g.restore()};
+  if(coat){const w=cw*U;dib('abrigo',cx-w/2-.05*U,y0-.04*U,w)}
+  const orden=st.slice().sort((p,q)=>(p.k==='abajo'?0:p.k==='calzado'?1:2)-(q.k==='abajo'?0:q.k==='calzado'?1:2));
+  for(const it of orden){const w=it.wf*U;dib(it.k,cx-w/2,y0+it.y*U,w)}
+  if(im.accesorio){
+    if(st.length||coat){const w=.4*U;dib('accesorio',cx+.38*U,y0+.08*U,w)}
+    else{const w=.6*U;dib('accesorio',cx-w/2,y0,w)}
   }
-  g.fillStyle='#3a1340';g.fillRect(0,H-foot,W,foot);
-  g.fillStyle='#fff';g.font='800 54px Syne, Figtree, sans-serif';g.textBaseline='middle';
-  g.fillText(corta(g,o.nombre||'Mi conjunto',W-2*pad-260),pad,H-foot/2);
-  g.fillStyle='#ff6a3d';g.font='700 34px Figtree, sans-serif';g.textAlign='right';
-  g.fillText(o.ocasion||'',W-pad,H-foot/2);
+  if(conPie){
+    g.fillStyle='#3a1340';g.fillRect(0,H-foot,W,foot);
+    g.fillStyle='#fff';g.font='800 54px Syne, Figtree, sans-serif';g.textBaseline='middle';
+    g.fillText(corta(g,o.nombre||'Mi conjunto',W-2*60-260),60,H-foot/2);
+    g.fillStyle='#ff6a3d';g.font='700 34px Figtree, sans-serif';g.textAlign='right';
+    g.fillText(o.ocasion||'',W-60,H-foot/2);
+  }
   return cv.toDataURL('image/jpeg',.9);
 }
 async function recomponer(ids){
@@ -331,15 +357,17 @@ function renderPrendas(){
   $('lista').innerHTML=!S.loaded?'<p class="hint">Cargando…</p>':list.length?list.map(p=>`<button class="pc" data-ed="${esc(p.id)}"><img class="chk" src="${esc(p.img)}" alt="" loading="lazy"><div>${esc(p.nombre||catName(p.cat))}<small>${esc(catName(p.cat))}</small></div></button>`).join(''):
     `<div class="empty" style="grid-column:1/-1"><b>${S.prendas.length?'Nada en esta categoría':'Tu clóset está vacío'}</b>Toma una foto de cada prenda; el fondo se quita solo. Luego ve a <i>Armar</i> para combinarlas.</div>`;
 }
-function boardHTML(sel){
-  const keys=sel.vestido?['abrigo','vestido','calzado','accesorio']:['abrigo','arriba','abajo','calzado','accesorio'];
-  return keys.map(k=>{const p=byId(sel[k]);
-    return p?`<button class="slot on s-${k}" data-slot="${k}" aria-label="${esc(catName(k))}"><img src="${esc(p.img)}" alt=""></button>`
-      :`<button class="slot s-${k}" data-slot="${k}">+ ${esc(catName(k))}</button>`}).join('');
+let tokB=0;
+async function pintarBoard(){
+  const t=++tokB,b=$('board');
+  if(!Object.keys(S.sel).length){b.innerHTML='<p>Elige prendas abajo y aquí se juntan en un solo conjunto.</p>';return}
+  const url=await compose({sel:S.sel},false);
+  if(t===tokB)b.innerHTML=`<img src="${url}" alt="Vista del conjunto">`;
 }
 function renderArmar(){
   for(const k in S.sel)if(!byId(S.sel[k]))delete S.sel[k];
-  $('board').innerHTML=boardHTML(S.sel);
+  pintarBoard();
+  $('puestos').innerHTML=ZONAS.filter(k=>S.sel[k]).map(k=>`<button data-quita="${k}">✕ ${esc(catName(k))}</button>`).join('');
   const ed=S.editId&&S.conjuntos.find(o=>o.id===S.editId);
   $('editing').textContent=ed?`Editando “${ed.nombre}”. Guardar actualiza ese conjunto.`:'Toca una prenda abajo para ponerla; tócala otra vez para quitarla.';
   if(!S.prendas.length){$('pickers').innerHTML='<div class="empty"><b>Primero agrega ropa</b>En la pestaña Prendas toma fotos de lo que tienes.</div>';return}
@@ -393,7 +421,7 @@ $('c-ok').onclick=async()=>{const n={};for(const k of ZONAS)n[k]=$('cn-'+k).valu
 $('pickers').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;const k=b.dataset.k,id=b.dataset.pick;
   if(S.sel[k]===id)delete S.sel[k];else{S.sel[k]=id;if(k==='vestido'){delete S.sel.arriba;delete S.sel.abajo}if(k==='arriba'||k==='abajo')delete S.sel.vestido}
   const y=scrollY;renderArmar();scrollTo(0,y)};
-$('board').onclick=e=>{const b=e.target.closest('[data-slot]');if(!b)return;const r=$('r-'+b.dataset.slot);if(r)r.scrollIntoView({behavior:'smooth',block:'center'})};
+$('puestos').onclick=e=>{const b=e.target.closest('[data-quita]');if(b){delete S.sel[b.dataset.quita];renderArmar()}};
 $('b-clear').onclick=()=>{S.sel={};S.editId=null;renderArmar()};
 $('b-rand').onclick=()=>{
   const pick=k=>{const a=S.prendas.filter(p=>p.cat===k);return a.length?a[Math.floor(Math.random()*a.length)].id:null};
