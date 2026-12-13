@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi clóset</title>
+<meta name="claude:search" content="Una app de clóset virtual: tomas fotos de tus prendas, las clasificas por tipo y armas conjuntos combinándolas en un tablero tipo flat-lay. Los conjuntos se guardan con nombre y ocasión para volver a verlos, editarlos o marcarlos como favoritos. Parecida a un armario digital o planificador de outfits.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf1f3,#1a0c1d);--card:light-dark(#fff,#2a1630);--ink:light-dark(#2a0f2e,#f7e9ee);--mute:light-dark(#7a5d7e,#c4a9c6);--band:#3a1340;--acc:#ff6a3d;--line:light-dark(#ecd3da,#47294d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Syne,Figtree,sans-serif;line-height:1.05;margin:0}
+button,label.btn{font:600 15px Figtree,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+button.pri,label.pri{background:var(--acc);color:#1d0a10;box-shadow:none}
+button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=text]{font:16px Figtree,sans-serif;width:100%;min-height:46px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}
+.chips button{flex:none;min-height:38px;padding:0 14px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--band);color:#fff;box-shadow:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:22px 0 0}
+header h1{font-size:clamp(34px,8vw,50px)}
+header p{margin:6px 0 16px;color:#e9cde4;font-size:15px}
+nav{display:flex;gap:4px}
+nav button{flex:1;border-radius:14px 14px 0 0;background:transparent;color:#e9cde4;box-shadow:none;font-size:16px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+#note{font-size:13px;color:var(--mute);padding:10px 0 0}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Mi clóset</h1>
+    <p id="stats">Cargando tu ropa…</p>
+    <nav role="tablist">
+      <button role="tab" id="t-prendas" aria-selected="true" data-v="prendas">Prendas</button>
+      <button role="tab" id="t-armar" aria-selected="false" data-v="armar">Armar</button>
+      <button role="tab" id="t-conjuntos" aria-selected="false" data-v="conjuntos">Conjuntos</button>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div id="note"></div></div>
+
+<style>
+.view{padding:14px 0 90px}
+.view[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.bar h2{font-size:24px;flex:1 1 100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.pc{background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 1px 0 var(--line);position:relative}
+.pc img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#fff}
+.pc div{padding:8px 10px;font-size:14px}
+.pc small{display:block;color:var(--mute);font-size:13px}
+.pc .x{position:absolute;top:8px;right:8px;min-height:36px;width:36px;padding:0;background:rgba(20,6,22,.6);color:#fff;box-shadow:none;font-size:18px}
+.empty{background:var(--card);border:2px dashed var(--line);border-radius:20px;padding:36px 20px;text-align:center;color:var(--mute)}
+.empty b{display:block;font:800 22px Syne,sans-serif;color:var(--ink);margin-bottom:6px}
+</style>
+<main class="wrap">
+<section class="view" id="v-prendas">
+  <div class="bar">
+    <label class="btn pri">📷 Tomar foto<input type="file" accept="image/*" capture="environment" id="f-cam" hidden></label>
+    <label class="btn">Subir de galería<input type="file" accept="image/*" multiple id="f-gal" hidden></label>
+  </div>
+  <div class="chips" id="fcat"></div>
+  <div class="grid" id="lista"></div>
+</section>
+
+<style>
+.studio{display:grid;gap:18px}
+@media(min-width:760px){.studio{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start}.board-col{position:sticky;top:12px}}
+.board{display:grid;grid-template-columns:1fr 1.35fr;grid-template-rows:1fr 1.15fr .7fr;grid-template-areas:"abrigo arriba" "abrigo abajo" "accesorio calzado";gap:10px;aspect-ratio:4/5;background:var(--card);border-radius:22px;padding:12px;box-shadow:0 1px 0 var(--line)}
+.slot{border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--mute);font-size:13px;border:2px dashed var(--line);cursor:pointer;padding:0;min-height:0;box-shadow:none}
+.slot.on{border:0;background:#fff}
+.slot img{width:100%;height:100%;object-fit:contain}
+.s-abrigo{grid-area:abrigo}.s-arriba{grid-area:arriba}.s-abajo{grid-area:abajo}.s-calzado{grid-area:calzado}.s-accesorio{grid-area:accesorio}
+.s-vestido{grid-column:2;grid-row:1/3}
+.board.mini{padding:6px;gap:5px;border-radius:14px;box-shadow:none;background:var(--bg)}
+.board.mini .slot{border-radius:8px;border-width:0;cursor:default;font-size:0}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.acts .pri{flex:1 1 160px}
+.row{margin-bottom:14px}
+.row h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between}
+.row h3 span{color:var(--mute);font-weight:500}
+.picks{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:3px}
+.picks button{flex:none;width:84px;height:108px;padding:0;border-radius:12px;overflow:hidden;scroll-snap-align:start;background:#fff}
+.picks button img{width:100%;height:100%;object-fit:cover}
+.picks button[aria-pressed=true]{box-shadow:0 0 0 3px var(--acc)}
+.hint{font-size:14px;color:var(--mute);margin:0}
+</style>
+<section class="view" id="v-armar" hidden>
+  <div class="studio">
+    <div class="board-col">
+      <div class="board" id="board"></div>
+      <div class="acts">
+        <button class="pri" id="b-save">Guardar conjunto</button>
+        <button id="b-rand">🎲 Aleatorio</button>
+        <button id="b-clear">Limpiar</button>
+      </div>
+      <p class="hint" id="editing" style="margin-top:8px"></p>
+    </div>
+    <div id="pickers"></div>
+  </div>
+</section>
+
+<style>
+.og{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.oc{background:var(--card);border-radius:20px;padding:10px;box-shadow:0 1px 0 var(--line)}
+.oc h3{margin:10px 4px 2px;font-size:17px;display:flex;justify-content:space-between;gap:8px}
+.oc p{margin:0 4px 10px;color:var(--mute);font-size:14px}
+.oc .acts{margin:0;gap:6px}
+.oc .acts button{min-height:40px;padding:0 12px;font-size:14px;flex:1}
+.star{background:none!important;box-shadow:none!important;padding:0!important;min-height:32px!important;font-size:22px!important;color:var(--acc)}
+</style>
+<section class="view" id="v-conjuntos" hidden>
+  <div class="chips" id="focc"></div>
+  <div class="og" id="olist"></div>
+</section>
+</main>
+
+<style>
+dialog{border:0;border-radius:22px;padding:20px;width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(20,5,24,.55)}
+dialog h2{font-size:24px;margin-bottom:12px}
+dialog img{width:100%;max-height:42vh;object-fit:contain;border-radius:14px;background:#fff;display:block;margin-bottom:12px}
+dialog .chips{flex-wrap:wrap}
+dialog .acts{justify-content:flex-end}
+.lbl{font-size:14px;font-weight:600;margin:12px 0 6px;display:block}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+</style>
+<dialog id="d-add">
+  <h2>Nueva prenda</h2>
+  <img id="a-img" alt="Vista previa de la prenda">
+  <p class="hint" id="a-left"></p>
+  <span class="lbl">¿Qué es?</span>
+  <div class="chips" id="a-cat"></div>
+  <label class="lbl" for="a-name">Nombre (opcional)</label>
+  <input type="text" id="a-name" placeholder="Ej. Camisa blanca de lino" maxlength="60">
+  <div class="acts"><button id="a-cancel">Cancelar</button><button class="pri" id="a-ok">Guardar</button></div>
+</dialog>
+<dialog id="d-save">
+  <h2>Guardar conjunto</h2>
+  <label class="lbl" for="s-name">Nombre</label>
+  <input type="text" id="s-name" placeholder="Ej. Viernes casual" maxlength="60">
+  <span class="lbl">Ocasión</span>
+  <div class="chips" id="s-occ"></div>
+  <div class="acts"><button id="s-cancel">Cancelar</button><button class="pri" id="s-ok">Guardar</button></div>
+</dialog>
+<dialog id="d-conf">
+  <h2 id="c-msg">¿Seguro?</h2>
+  <div class="acts"><button id="c-no">Cancelar</button><button class="pri" id="c-yes">Borrar</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const CATS=[{k:'arriba',n:'Arriba'},{k:'abajo',n:'Abajo'},{k:'vestido',n:'Vestido'},{k:'abrigo',n:'Abrigo'},{k:'calzado',n:'Calzado'},{k:'accesorio',n:'Accesorio'}];
+const OCC=['Diario','Trabajo','Salida','Evento','Deporte','Viaje'];
+const catName=k=>(CATS.find(c=>c.k===k)||{}).n||k;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
+const S={mode:'',prendas:[],conjuntos:[],view:'prendas',fcat:'todas',focc:'Todas',sel:{},editId:null,occ:'Diario',queue:[],acat:'arriba',loaded:false};
+let db=null,assets=null,uidUser=null,base='';
+
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2400)}
+function ask(msg){return new Promise(r=>{$('c-msg').textContent=msg;const d=$('d-conf');d.showModal();$('c-yes').onclick=()=>{d.close();r(true)};$('c-no').onclick=()=>{d.close();r(false)}})}
+const byId=id=>S.prendas.find(p=>p.id===id);
+
+/* ---------- almacenamiento ---------- */
+const IDB={db:null,open(){return this.db||(this.db=new Promise((ok,ko)=>{const r=indexedDB.open('closet',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))}};
+const LS={async get(k){try{const d=await IDB.open();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])})}catch(e){return[]}},
+  async set(k,v){try{const d=await IDB.open();return await new Promise(ok=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>ok(true);t.onerror=()=>ok(false)})}catch(e){return false}}};
+async function startLocal(){
+  if(S.mode)return;S.mode='local';
+  S.prendas=await LS.get('prendas');S.conjuntos=await LS.get('conjuntos');S.loaded=true;
+  render();
+}
+async function startCloud(){
+  const c=window.claude;
+  if(!c||!c.use){startLocal();return}
+  const tm=setTimeout(()=>startLocal('No se pudo conectar al almacenamiento en la nube; por ahora se guarda solo en este navegador.'),15000);
+  try{
+    const [d,a,u]=await Promise.all([c.use('db'),c.use('assets'),c.use('user')]);
+    clearTimeout(tm);
+    if(S.mode)return;
+    if(!d||!a||!u){startLocal('Abre la app con tu cuenta para guardar en la nube; por ahora se guarda solo en este navegador.');return}
+    db=d;assets=a;uidUser=await u.id();
+    base='data/users/'+uidUser+'/lists/';
+    S.mode='cloud';
+    let got=0;
+    const lt=setTimeout(()=>{if(!S.loaded)$('stats').textContent='Tarda en cargar… revisa tu conexión.'},10000);
+    const sub=(name)=>db.collection(base+name).onSnapshot(snap=>{
+      S[name]=snap.docs.map(x=>Object.assign({},x.data(),{id:x.id})).sort((p,q)=>(q.creado||0)-(p.creado||0));
+      if(++got>=2||S.loaded){S.loaded=true;clearTimeout(lt)}
+      render();
+    },err=>{toast('Error al leer: '+(err&&err.message||err))});
+    sub('prendas');sub('conjuntos');
+  }catch(e){clearTimeout(tm);startLocal('No se pudo usar la nube ('+(e&&e.message||e)+'); se guarda en este navegador.')}
+}
+async function putPrenda(p,blob,dataUrl){
+  if(S.mode==='cloud'){
+    const r=await assets.upload(blob);
+    p.assetId=r.id;p.img='/_blob/'+r.id;
+    await db.doc(base+'prendas/'+p.id).set(p);
+  }else{
+    p.img=dataUrl;S.prendas.unshift(p);
+    if(!(await LS.set('prendas',S.prendas))){S.prendas.shift();throw new Error('El teléfono no tiene espacio')}
+    render();
+  }
+}
+async function delPrenda(p){
+  const hit=S.conjuntos.filter(o=>Object.values(o.sel||{}).includes(p.id));
+  if(S.mode==='cloud'){
+    await db.doc(base+'prendas/'+p.id).delete();
+    for(const o of hit){const sel=Object.assign({},o.sel);for(const k in sel)if(sel[k]===p.id)delete sel[k];await db.doc(base+'conjuntos/'+o.id).update({sel})}
+    if(p.assetId)try{await assets.delete(p.assetId)}catch(e){}
+  }else{
+    S.prendas=S.prendas.filter(x=>x.id!==p.id);
+    hit.forEach(o=>{for(const k in o.sel)if(o.sel[k]===p.id)delete o.sel[k]});
+    LS.set('prendas',S.prendas);LS.set('conjuntos',S.conjuntos);render();
+  }
+  for(const k in S.sel)if(S.sel[k]===p.id)delete S.sel[k];
+}
+async function putConj(o){
+  if(S.mode==='cloud')await db.doc(base+'conjuntos/'+o.id).set(o);
+  else{const i=S.conjuntos.findIndex(x=>x.id===o.id);if(i>=0)S.conjuntos[i]=o;else S.conjuntos.unshift(o);LS.set('conjuntos',S.conjuntos);render()}
+}
+async function delConj(o){
+  if(S.mode==='cloud')await db.doc(base+'conjuntos/'+o.id).delete();
+  else{S.conjuntos=S.conjuntos.filter(x=>x.id!==o.id);LS.set('conjuntos',S.conjuntos);render()}
+}
+
+/* ---------- fotos ---------- */
+async function shrink(file,max){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+    const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*s);cv.height=Math.round(img.naturalHeight*s);
+    const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
+    return cv;
+  }finally{URL.revokeObjectURL(url)}
+}
+function onFiles(files){
+  S.queue=[...files].filter(f=>f.type.startsWith('image/')||!f.type);
+  if(S.queue.length)nextInQueue();
+}
+async function nextInQueue(){
+  const f=S.queue[0];if(!f)return;
+  try{
+    const cv=await shrink(f,S.mode==='local'?1000:1100);
+    S.cur={cv,dataUrl:cv.toDataURL('image/jpeg',.72)};
+    $('a-img').src=S.cur.dataUrl;$('a-name').value='';
+    $('a-left').textContent=S.queue.length>1?`Faltan ${S.queue.length-1} foto(s) más después de esta.`:'';
+    renderACat();
+    if(!$('d-add').open)$('d-add').showModal();
+  }catch(e){toast('No se pudo leer esa imagen. Prueba con JPG o PNG.');S.queue.shift();nextInQueue()}
+}
+function renderACat(){$('a-cat').innerHTML=CATS.map(c=>`<button data-k="${c.k}" aria-pressed="${S.acat===c.k}">${c.n}</button>`).join('')}
+
+/* ---------- render ---------- */
+function render(){
+  const np=S.prendas.length,nc=S.conjuntos.length;
+  if(S.loaded)$('stats').textContent=`${np} prenda${np===1?'':'s'} · ${nc} conjunto${nc===1?'':'s'} guardado${nc===1?'':'s'}`;
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.v===S.view);
+  for(const v of ['prendas','armar','conjuntos'])$('v-'+v).hidden=S.view!==v;
+  if(S.view==='prendas')renderPrendas();
+  if(S.view==='armar')renderArmar();
+  if(S.view==='conjuntos')renderConj();
+}
+function renderPrendas(){
+  const cnt=k=>S.prendas.filter(p=>p.cat===k).length;
+  $('fcat').innerHTML=[{k:'todas',n:'Todas'},...CATS].map(c=>`<button data-k="${c.k}" aria-pressed="${S.fcat===c.k}">${c.n} ${c.k==='todas'?S.prendas.length:cnt(c.k)}</button>`).join('');
+  const list=S.prendas.filter(p=>S.fcat==='todas'||p.cat===S.fcat);
+  $('lista').innerHTML=!S.loaded?'<p class="hint">Cargando…</p>':list.length?list.map(p=>`<div class="pc"><img src="${esc(p.img)}" alt="${esc(p.nombre||catName(p.cat))}" loading="lazy"><button class="x" data-del="${esc(p.id)}" aria-label="Borrar prenda">×</button><div>${esc(p.nombre||catName(p.cat))}<small>${esc(catName(p.cat))}</small></div></div>`).join(''):
+    `<div class="empty" style="grid-column:1/-1"><b>${S.prendas.length?'Nada en esta categoría':'Tu clóset está vacío'}</b>Toma una foto de cada prenda sobre un fondo liso y clasifícala. Luego ve a <i>Armar</i> para combinarlas.</div>`;
+}
+function boardHTML(sel,mini){
+  const keys=sel.vestido?['abrigo','vestido','calzado','accesorio']:['abrigo','arriba','abajo','calzado','accesorio'];
+  return keys.map(k=>{const p=byId(sel[k]);
+    return p?`<button class="slot on s-${k}" data-slot="${k}" aria-label="${esc(catName(k))}: ${esc(p.nombre||'')}"><img src="${esc(p.img)}" alt=""></button>`
+      :`<button class="slot s-${k}" data-slot="${k}">${mini?'':'+ '+catName(k)}</button>`}).join('');
+}
+function renderArmar(){
+  for(const k in S.sel)if(!byId(S.sel[k]))delete S.sel[k];
+  $('board').innerHTML=boardHTML(S.sel);
+  const ed=S.editId&&S.conjuntos.find(o=>o.id===S.editId);
+  $('editing').textContent=ed?`Editando “${ed.nombre}”. Guardar actualiza ese conjunto.`:'Toca una prenda abajo para ponerla en el conjunto; tócala otra vez para quitarla.';
+  if(!S.prendas.length){$('pickers').innerHTML='<div class="empty"><b>Primero agrega ropa</b>En la pestaña Prendas toma fotos de lo que tienes.</div>';return}
+  $('pickers').innerHTML=CATS.map(c=>{
+    const items=S.prendas.filter(p=>p.cat===c.k);
+    return `<div class="row" id="r-${c.k}"><h3>${c.n}<span>${items.length}</span></h3>${items.length?`<div class="picks">${items.map(p=>`<button data-pick="${esc(p.id)}" data-k="${c.k}" aria-pressed="${S.sel[c.k]===p.id}" aria-label="${esc(p.nombre||c.n)}"><img src="${esc(p.img)}" alt="" loading="lazy"></button>`).join('')}</div>`:`<p class="hint">Sin prendas de este tipo todavía.</p>`}</div>`}).join('');
+}
+function renderConj(){
+  $('focc').innerHTML=['Todas','★ Favoritos',...OCC].map(o=>`<button data-o="${o}" aria-pressed="${S.focc===o}">${o}</button>`).join('');
+  const list=S.conjuntos.filter(o=>S.focc==='Todas'||(S.focc==='★ Favoritos'?o.fav:o.ocasion===S.focc));
+  $('olist').innerHTML=!S.loaded?'<p class="hint">Cargando…</p>':list.length?list.map(o=>{const n=Object.values(o.sel||{}).filter(byId).length;return `<div class="oc"><div class="board mini">${boardHTML(o.sel||{},1)}</div><h3>${esc(o.nombre)}<button class="star" data-fav="${esc(o.id)}" aria-label="Favorito">${o.fav?'★':'☆'}</button></h3><p>${esc(o.ocasion)} · ${n} prenda${n===1?'':'s'}</p><div class="acts"><button data-edit="${esc(o.id)}">Editar</button><button data-delo="${esc(o.id)}">Borrar</button></div></div>`}).join(''):
+    `<div class="empty" style="grid-column:1/-1"><b>${S.conjuntos.length?'Ningún conjunto aquí':'Aún no guardas conjuntos'}</b>Arma uno en la pestaña Armar y guárdalo con un nombre.</div>`;
+}
+
+/* ---------- eventos ---------- */
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b){S.view=b.dataset.v;render();scrollTo(0,0)}};
+$('f-cam').onchange=e=>{onFiles(e.target.files);e.target.value=''};
+$('f-gal').onchange=e=>{onFiles(e.target.files);e.target.value=''};
+$('fcat').onclick=e=>{const b=e.target.closest('button');if(b){S.fcat=b.dataset.k;renderPrendas()}};
+$('lista').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;const p=byId(b.dataset.del);
+  if(p&&await ask(`¿Borrar ${p.nombre||'esta prenda'}? También se quitará de los conjuntos que la usan.`)){try{await delPrenda(p);toast('Prenda borrada')}catch(err){toast('No se pudo borrar')}}};
+$('a-cat').onclick=e=>{const b=e.target.closest('button');if(b){S.acat=b.dataset.k;renderACat()}};
+$('a-cancel').onclick=()=>{S.queue=[];$('d-add').close()};
+$('a-ok').onclick=async()=>{
+  const btn=$('a-ok');if(btn.disabled)return;btn.disabled=true;btn.textContent='Guardando…';
+  try{
+    const blob=await new Promise(r=>S.cur.cv.toBlob(r,'image/jpeg',.82));
+    await putPrenda({id:uid(),cat:S.acat,nombre:$('a-name').value.trim(),creado:Date.now()},blob,S.cur.dataUrl);
+    toast('Prenda guardada');S.queue.shift();
+    if(S.queue.length)nextInQueue();else $('d-add').close();
+  }catch(err){toast('No se pudo guardar: '+(err&&err.message||err))}
+  btn.disabled=false;btn.textContent='Guardar';
+};
+$('pickers').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;const k=b.dataset.k,id=b.dataset.pick;
+  if(S.sel[k]===id)delete S.sel[k];else{S.sel[k]=id;if(k==='vestido'){delete S.sel.arriba;delete S.sel.abajo}if(k==='arriba'||k==='abajo')delete S.sel.vestido}
+  const y=scrollY;renderArmar();scrollTo(0,y)};
+$('board').onclick=e=>{const b=e.target.closest('[data-slot]');if(!b)return;const r=$('r-'+b.dataset.slot);if(r)r.scrollIntoView({behavior:'smooth',block:'center'})};
+$('b-clear').onclick=()=>{S.sel={};S.editId=null;renderArmar()};
+$('b-rand').onclick=()=>{
+  const pick=k=>{const a=S.prendas.filter(p=>p.cat===k);return a.length?a[Math.floor(Math.random()*a.length)].id:null};
+  const hasV=S.prendas.some(p=>p.cat==='vestido'),hasTB=S.prendas.some(p=>p.cat==='arriba')&&S.prendas.some(p=>p.cat==='abajo');
+  const useV=hasV&&(!hasTB||Math.random()<.3);const sel={};
+  (useV?['vestido']:['arriba','abajo']).concat(['calzado']).forEach(k=>{const v=pick(k);if(v)sel[k]=v});
+  ['abrigo','accesorio'].forEach(k=>{if(Math.random()<.5){const v=pick(k);if(v)sel[k]=v}});
+  if(!Object.keys(sel).length){toast('Agrega prendas primero');return}
+  S.sel=sel;renderArmar()};
+$('b-save').onclick=()=>{
+  if(!Object.keys(S.sel).length){toast('Elige al menos una prenda');return}
+  const ed=S.editId&&S.conjuntos.find(o=>o.id===S.editId);
+  $('s-name').value=ed?ed.nombre:'';S.occ=ed?ed.ocasion:S.occ;renderOcc();$('d-save').showModal()};
+function renderOcc(){$('s-occ').innerHTML=OCC.map(o=>`<button data-o="${o}" aria-pressed="${S.occ===o}">${o}</button>`).join('')}
+$('s-occ').onclick=e=>{const b=e.target.closest('button');if(b){S.occ=b.dataset.o;renderOcc()}};
+$('s-cancel').onclick=()=>$('d-save').close();
+$('s-ok').onclick=async()=>{
+  const ed=S.editId&&S.conjuntos.find(o=>o.id===S.editId);
+  const o={id:ed?ed.id:uid(),nombre:$('s-name').value.trim()||'Conjunto '+(S.conjuntos.length+1),ocasion:S.occ,sel:Object.assign({},S.sel),fav:ed?!!ed.fav:false,creado:ed?ed.creado:Date.now()};
+  try{await putConj(o);$('d-save').close();S.sel={};S.editId=null;toast(ed?'Conjunto actualizado':'Conjunto guardado');S.view='conjuntos';render()}
+  catch(err){toast('No se pudo guardar: '+(err&&err.message||err))}};
+$('focc').onclick=e=>{const b=e.target.closest('button');if(b){S.focc=b.dataset.o;renderConj()}};
+$('olist').onclick=async e=>{
+  const f=e.target.closest('[data-fav]'),ed=e.target.closest('[data-edit]'),d=e.target.closest('[data-delo]');
+  if(f){const o=S.conjuntos.find(x=>x.id===f.dataset.fav);if(o){try{await putConj(Object.assign({},o,{fav:!o.fav}))}catch(err){toast('No se pudo guardar')}}}
+  if(ed){const o=S.conjuntos.find(x=>x.id===ed.dataset.edit);if(o){S.sel=Object.assign({},o.sel);S.editId=o.id;S.view='armar';render();scrollTo(0,0)}}
+  if(d){const o=S.conjuntos.find(x=>x.id===d.dataset.delo);if(o&&await ask(`¿Borrar el conjunto “${o.nombre}”? Las prendas no se borran.`)){try{await delConj(o);toast('Conjunto borrado')}catch(err){toast('No se pudo borrar')}}}
+};
+
+render();
+startLocal();
+}
+</script>
+</body>
+</html>
